@@ -16,40 +16,52 @@ export class Game {
   get two() { return this.mode === "two"; }
   get pace() { return PACE[settings.tempo] || 1; }
   get flat() { return this.two && settings.seating === "flat"; }
-  isComputer(player) { return !this.two && player === 1; }
+  /** Does somebody at this device play for `player`? */
+  isMine(player) { return this.two || player === 0; }
+  /** Whose side is near */
+  get front() { return this.two && !this.flat ? this.state.turn : 0; }
+  label() { return this.two ? [0, 1].map((i) => this.names[i] || `Spieler ${i + 1}`) : ["Du", "Computer"]; }
+  turnNote(player) { return this.two ? "ist dran" : player ? "denkt nach" : "bist dran"; }
+  title(w) { return this.two ? `${this.labels[w]} gewinnt` : w === 0 ? "Du gewinnst" : "Der Computer gewinnt"; }
+  /** Is it a reason to celebrate here? */
+  cheers(w) { return this.two || w === 0; }
 
   begin() { this.setup({ mode: settings.mode, level: settings.level, names: settings.names, state: newGame(settings.stones, 0) }); }
   resume(saved) { this.setup(saved); }
   /** The next game: the other player begins */
   again() { this.setup({ mode: this.mode, level: this.level, names: this.names, state: newGame(this.state.stones, 1 - this.state.first) }); }
-  setup({ mode, level, names, state }) {
+  /** soft: the game goes on, only the board is set anew */
+  setup({ mode, level, names, state }, soft = false) {
     this.round++; this.stage.clearPetals(); hideResult(); this.mode = mode; this.level = level; this.names = names; this.state = state;
-    this.labels = this.two ? [0, 1].map((i) => names[i] || `Spieler ${i + 1}`) : ["Du", "Computer"];
+    this.labels = this.label();
     const total = state.stones, fresh = state.board[6] + state.board[13] === 0; this.seed = fresh ? Math.floor(Math.random() * 1e9) : total * 7 + 1;
-    this.view.setNames(this.labels); this.stage.stones.set(state.board, this.seed); this.stage.stones.lit = false; this.counts(); this.save(); this.turn(true);
+    this.view.setNames(this.labels); this.stage.stones.set(state.board, this.seed); this.stage.stones.lit = false; this.counts(); this.save();
+    if (state.over) { this.look(); this.finish({ sweep: [] }, this.round); } else this.turn(!soft);
   }
   save() { saveGame(this.state.over ? null : { mode: this.mode, level: this.level, names: this.names, state: this.state }); }
   leave() { this.round++; this.view.input = null; this.stage.clearLight(); hideResult(); this.view.setTurn(null); }
   /** Settings changed in the menu */
   apply() { this.view.numbers = settings.numbers; if (this.view.kind !== "game") return; this.look(); if (!settings.preview) this.preview(-1); }
-  look(duration) { return this.view.show("game", { flat: this.flat, front: this.two && !this.flat ? this.state.turn : 0 }, duration); }
+  look(duration) { return this.view.show("game", { flat: this.flat, front: this.front }, duration); }
   counts() { this.stage.stones.holes.forEach((list, i) => this.stage.setNumber(i, list.length)); STORES.forEach((s, p) => this.view.setCount(p, this.stage.stones.holes[s].length)); }
   say(text) { $("status").textContent = text; }
 
   async turn(first = false) {
     const round = this.round, me = this.state.turn; this.view.input = null; this.view.numbers = settings.numbers;
-    const move = this.look(first ? 1.9 : 1.25); this.view.setTurn(me, this.isComputer(me) ? "denkt nach" : this.two ? "ist dran" : "bist dran");
+    const move = this.look(first ? 1.9 : 1.25); this.view.setTurn(me, this.turnNote(me));
     if (first || (this.two && !this.flat)) await move; if (round !== this.round) return;
-    if (this.isComputer(me)) {
-      const [pit] = await Promise.all([think(this.state, this.level), this.stage.wait(0.75 * this.pace)]); if (round !== this.round) return;
-      this.stage.setLight(pit, TARGET); await this.stage.wait(0.35 * this.pace); if (round === this.round) this.move(pit); return;
-    }
+    if (!this.isMine(me)) return this.other(round);
     this.markOwn(); const moves = legalMoves(this.state); this.say(`${this.labels[me]}: ${moves.length} Mulden zur Wahl`);
     this.view.input = {
       base: me * 7, canPlay: (hole) => moves.includes(hole),
       allowed: (hole) => { if (moves.includes(hole)) return true; if (STORES.includes(hole)) return false; this.view.refuse(ownerOf(hole) !== me ? "Diese Mulde gehört dir nicht" : "Diese Mulde ist leer"); return false; },
       preview: (hole) => this.preview(hole), play: (hole) => this.move(hole),
     };
+  }
+  /** The computer's turn */
+  async other(round) {
+    const [pit] = await Promise.all([think(this.state, this.level), this.stage.wait(0.75 * this.pace)]); if (round !== this.round) return;
+    this.stage.setLight(pit, TARGET); await this.stage.wait(0.35 * this.pace); if (round === this.round) this.move(pit);
   }
   markOwn() { this.stage.clearLight(); for (const pit of legalMoves(this.state)) this.stage.setLight(pit, GOLD, 1); }
   /** Shows where a move leads and returns true if it did. -1 takes the preview away. */
@@ -89,9 +101,10 @@ export class Game {
     }
     if (gone()) return;
     const w = winner(this.state), [a, b] = [this.state.board[6], this.state.board[13]], score = `${Math.max(a, b)} zu ${Math.min(a, b)} Steine`;
-    const title = w === null ? "Unentschieden" : this.two ? `${this.labels[w]} gewinnt` : w === 0 ? "Du gewinnst" : "Der Computer gewinnt", cheer = this.two ? w !== null : w === 0;
+    const title = w === null ? "Unentschieden" : this.title(w), cheer = w !== null && this.cheers(w);
     if (cheer) { sound.play("win"); stage.shower(); } this.say(`${title}, ${score}`);
     await stage.wait(0.5); if (gone()) return; this.view.show("end", {}, 2.4);
-    showResult({ title, text: score, again: () => this.again(), leave: () => this.onLeave() });
+    this.result({ title, text: score });
   }
+  result(r) { showResult({ ...r, again: () => this.again(), leave: () => this.onLeave() }); }
 }

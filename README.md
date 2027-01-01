@@ -1,6 +1,6 @@
 # Mancala
 
-Mancala (Kalaha) in a summer garden: glass stones on a carved walnut board, 3D in the browser. One player against the computer or two players on one device. Plain HTML, CSS and JavaScript (ES modules, WebGL2), no build step, no runtime dependencies, no requests to other servers. The player-facing texts are in German.
+Mancala (Kalaha) in a summer garden: glass stones on a carved walnut board, 3D in the browser. One player against the computer, two players on one device, or two phones online. Plain HTML, CSS and JavaScript (ES modules, WebGL2), no build step, no runtime dependencies, no requests to other servers except the own one for online games. The player-facing texts are in German.
 
 ## Rules in this game
 
@@ -27,8 +27,17 @@ Serve the folder with any static web server, for example `python3 -m http.server
 | `src/scene/lens.js` | Depth of field, glow, tones | nothing |
 | `src/scene/stage.js` | Renderer, camera, animation clock | `scene` |
 | `src/ui/` | Start screen, name plates, touch, dialogs | `scene` |
+| `src/net/` | Online game on the phone: connection, room, course of the game | `game` |
+| `server/` | Online game at Cloudflare | `rules`, `ai` |
 | `src/awake.js` | Keeps the display on during a game | `storage` |
 | `src/game.js` | Course of a game, saving | all |
+
+Online games:
+
+- `server/room.js` manages a room and knows nothing about Mancala: seats, host, coming back, the computer filling in after 45 seconds. It is the same file as in Rommé. `server/mancala-room.js` contains the game, `server/index.js` the shell for Cloudflare (Workers and Durable Objects). Settings are in `wrangler.jsonc`.
+- The server checks every move with `src/rules` and sends the whole position afterwards. Own moves show at once; if the server refuses one, it sends the real position.
+- The address of the server is in `src/net/address.js`. If it is empty, there are no online games.
+- Setup: connect this repository in the Cloudflare dashboard under Workers & Pages, name `mancala`. From then on every merge to `main` deploys the server again.
 
 How the picture works:
 
@@ -45,6 +54,8 @@ How the picture works:
 - `node tools/play-test.cjs <computer|flat|turn> [level] [landscape]`: whole games with real taps in the browser (needs Playwright)
 - `node tools/layout-test.cjs`: small screens, pause, petal in the wind, sound files
 - `node tools/screens.cjs <folder> [start|game|flat|turn|menu|end]... [landscape]`: pictures
+- `node tools/net-test.cjs`: online games without a picture, in the real Cloudflare runtime (needs `wrangler` in a folder of its own, see `tools/server.cjs`). With `ADDRESS=https://… NODE_USE_ENV_PROXY=1` against the server on the internet
+- `node tools/net-play.cjs`: two phones with real taps: reload, dead zone, lock screen, another game, leaving
 - `node tools/awake-test.cjs`: when the display is kept on
 - `sh tools/preview.sh`: copies the game to the preview folder on the development server
 
@@ -52,5 +63,6 @@ When CSS or JavaScript changes, raise `?v=N` in `index.html`.
 
 ## Sources
 
+- QR code: [uqr](https://github.com/unjs/uqr) by Anthony Fu, MIT, licence text in `src/vendor/`.
 - Textures, cut-outs and sounds were generated with ElevenLabs (Nano Banana 3, Sound Effects v3). `tools/convert-images.cjs` shrinks the images.
 - Fonts Young Serif and Figtree: SIL Open Font License, texts in `assets/fonts/`. three.js: MIT, text in `src/vendor/`.

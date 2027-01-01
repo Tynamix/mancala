@@ -7,11 +7,17 @@ withBrowser(async (open) => {
   const grows = (from) => page.waitForFunction((t) => mancala.stage.time > t && mancala.stage.time, from, { timeout: 12000 }).then((h) => h.jsonValue(), () => null);
   const t0 = await grows(0), t1 = t0 && await grows(t0), t2 = t1 && await grows(t1); console.log("idle picture", t2 ? "ok" : "BAD", t0, t1, t2); if (!t2) bad++;
   await page.evaluate(() => { const s = mancala.stage; s.fixed = true; s.speed = 6; s.lens.render = () => {}; s.stones.lightScene.visible = false; });
+  for (const kind of ["local", "entry", "alone", "both"]) {
+  await page.evaluate((kind) => { // the online panels without a server
+    const { net } = mancala, me = { id: 1, type: "human", name: "Maximilian", here: true }; if (kind === "entry") document.querySelectorAll("#start .choice input")[2].click(); if (kind === "alone") { net.connection = { end() {}, send() {} }; }
+    if (kind === "alone" || kind === "both") net.receive({ t: "room", code: "WWWWW", me: 1, host: 1, running: false, nr: 0, settings: { stones: 4 }, seats: kind === "both" ? [me, { ...me, id: 2, name: "Maximiliane" }] : [me] });
+  }, kind);
   for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [430, 932], [568, 320], [667, 375], [844, 390], [820, 1180], [1280, 720]]) {
     await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
     const r = await page.evaluate(() => { const s = document.getElementById("start"), b = s.querySelector(".main").getBoundingClientRect(), box = s.getBoundingClientRect(), h1 = document.querySelector("h1").getBoundingClientRect(); return { scrolls: s.scrollHeight - s.clientHeight, wide: s.scrollWidth - s.clientWidth, button: b.bottom <= Math.min(innerHeight, box.bottom), cut: [...s.querySelectorAll("span,button")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent), title: h1.bottom < box.top || h1.right < box.left }; });
-    const ok = r.button && r.wide <= 0 && !r.cut.length; if (!ok) bad++; console.log(ok ? "ok " : "BAD", `${width}x${height}`, JSON.stringify(r));
-  }
+    const ok = r.button && r.wide <= 0 && !r.cut.length; if (!ok) bad++; console.log(ok ? "ok " : "BAD", kind, `${width}x${height}`, JSON.stringify(r));
+  } }
+  await page.evaluate(() => { mancala.net.end(); document.querySelectorAll("#start .choice input")[1].click(); });
   await page.setViewportSize({ width: 412, height: 915 }); await page.click("#start .main"); await page.waitForFunction(() => mancala.view.input); await page.evaluate(() => { mancala.view.input.play(5); document.getElementById("menu").click(); }); await page.waitForTimeout(80);
   const look = () => page.evaluate(() => String(mancala.stage.stones.holes.map((h) => h.length))), a = await look(); await page.waitForTimeout(500); const b = await look(); await page.evaluate(() => document.getElementById("dialog").close()); await page.waitForTimeout(900); const c = await look();
   console.log("pause", a === b && b !== c ? "ok" : "BAD", a, b, c); if (a !== b || b === c) bad++;
