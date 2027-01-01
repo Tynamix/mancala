@@ -27,6 +27,7 @@ Serve the folder with any static web server, for example `python3 -m http.server
 | `src/scene/lens.js` | Depth of field, glow, tones | nothing |
 | `src/scene/stage.js` | Renderer, camera, animation clock | `scene` |
 | `src/ui/` | Start screen, name plates, touch, dialogs | `scene` |
+| `src/awake.js` | Keeps the display on during a game | `storage` |
 | `src/game.js` | Course of a game, saving | all |
 
 How the picture works:
@@ -44,6 +45,7 @@ How the picture works:
 - `node tools/play-test.cjs <computer|flat|turn> [level] [landscape]`: whole games with real taps in the browser (needs Playwright)
 - `node tools/layout-test.cjs`: small screens, pause, petal in the wind, sound files
 - `node tools/screens.cjs <folder> [start|game|flat|turn|menu|end]... [landscape]`: pictures
+- `node tools/awake-test.cjs`: when the display is kept on
 - `sh tools/preview.sh`: copies the game to the preview folder on the development server
 
 When CSS or JavaScript changes, raise `?v=N` in `index.html`.

@@ -1,5 +1,6 @@
 // Menu, rules and result
 import { change, settings } from "../storage.js";
+import { canStayAwake, updateAwake } from "../awake.js";
 import { refresh } from "../sound.js";
 import { $, choice, h, toggle } from "./dom.js";
 import { SEATINGS } from "./start.js";
@@ -20,7 +21,8 @@ export function showMenu(game) {
       toggle("Vorschau des Zuges", settings.preview, (preview) => set({ preview })),
       toggle("Klänge", settings.sounds, (sounds) => set({ sounds })),
       toggle("Gartengeräusche", settings.garden, (garden) => { set({ garden }); refresh(); }),
-      toggle("Windspiel", settings.chime, (chime) => set({ chime }))),
+      toggle("Windspiel", settings.chime, (chime) => set({ chime })),
+      canStayAwake && toggle("Display anlassen", settings.awake, (awake) => { set({ awake }); updateAwake(); })),
     h("div.buttons", {}, h("button.main", { type: "button", onclick: () => d.close() }, "Weiterspielen"), h("button", { type: "button", onclick: () => { d.close(); game.restart(); } }, "Neu beginnen"), h("button", { type: "button", onclick: () => { d.close(); game.leave(); } }, "Zum Start")),
     h("button.link", { type: "button", onclick: showRules }, "So wird gespielt"));
 }
