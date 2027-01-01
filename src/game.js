@@ -52,11 +52,12 @@ export class Game {
     };
   }
   markOwn() { this.stage.clearLight(); for (const pit of legalMoves(this.state)) this.stage.setLight(pit, GOLD, 1); }
-  /** Shows where a move leads. -1 takes the preview away. */
+  /** Shows where a move leads and returns true if it did. -1 takes the preview away. */
   preview(pit) {
     if (!this.view.input) return; this.markOwn(); this.view.note(""); if (pit < 0 || !settings.preview) return;
     const r = play(this.state, pit); this.stage.clearLight(); for (const h of r.path) this.stage.setLight(h, PATH); this.stage.setLight(pit, GOLD); this.stage.setLight(r.last, r.last === STORES[this.state.turn] ? BONUS : TARGET);
     if (r.capture) { this.stage.setLight(r.capture.from[1], HIT); this.view.note(`schlägt ${stones(r.capture.count - 1)}`); } else if (r.again) this.view.note("dann noch ein Zug");
+    return true;
   }
 
   async move(pit) {

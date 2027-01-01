@@ -1,7 +1,7 @@
 // Camera positions, name plates and touch. Connects the stage with the screen.
 import { $, h } from "./dom.js";
 
-const HOLD = 180; // ms until a press becomes a preview
+const HOLD = 260; // ms until a press becomes a preview. A finger that has seen the preview does not play on release.
 
 export class View {
   constructor(stage) {
@@ -35,19 +35,19 @@ export class View {
   refuse(text) { const p = this.plates[this.active]; if (!p) return; this.note(text); p.e.animate([0, -7, 6, -4, 0].map((x) => ({ translate: `${x}px 0` })), 300); clearTimeout(this.later); this.later = setTimeout(() => this.note(""), 1800); }
 
   touch() {
-    const c = this.stage.canvas; let pressed = -1, timer = 0, hover = -1;
-    const clear = () => { clearTimeout(timer); pressed = -1; };
+    const c = this.stage.canvas; let pressed = -1, timer = 0, hover = -1, looking = false;
+    const clear = () => { clearTimeout(timer); pressed = -1; looking = false; };
     c.addEventListener("pointerdown", (e) => {
       if (!e.isPrimary || e.button) return; const hole = this.stage.holeAt(e.clientX, e.clientY); clear(); if (hole < 0 || !this.input) return;
       if (!this.input.allowed(hole)) return; pressed = hole; try { c.setPointerCapture(e.pointerId); } catch { /* not needed */ }
-      if (hover !== hole) timer = setTimeout(() => this.input?.preview(hole), HOLD);
+      if (hover !== hole) timer = setTimeout(() => { looking = !!this.input?.preview(hole) && e.pointerType !== "mouse"; }, HOLD); // a mouse previews by hovering, its click always plays
     });
     c.addEventListener("pointermove", (e) => {
       const hole = this.stage.holeAt(e.clientX, e.clientY);
       if (pressed >= 0) { if (hole !== pressed) { clear(); this.input?.preview(-1); } return; }
       if (e.pointerType !== "mouse" || e.buttons) return; const next = this.input?.canPlay(hole) ? hole : -1; c.style.cursor = next >= 0 ? "pointer" : ""; if (next !== hover) { hover = next; this.input?.preview(next); }
     });
-    c.addEventListener("pointerup", () => { const hole = pressed; clear(); if (hole >= 0) { hover = -1; this.input?.play(hole); } });
+    c.addEventListener("pointerup", () => { const hole = pressed, looked = looking; clear(); if (looked) this.input?.preview(-1); else if (hole >= 0) { hover = -1; this.input?.play(hole); } });
     c.addEventListener("pointercancel", () => { clear(); this.input?.preview(-1); });
     c.addEventListener("pointerleave", () => { if (hover >= 0) { hover = -1; this.input?.preview(-1); } });
     c.addEventListener("contextmenu", (e) => e.preventDefault());

@@ -24,7 +24,12 @@ withBrowser(async (open) => {
       await page.click("#start .main"); await ready(); const after = await page.evaluate(() => mancala.game.state.board); if (String(after) !== String(s.board)) throw new Error("The game was lost after a reload"); continue;
     }
     const before = String(s.board), [x, y] = s.at;
-    if (moves % 5 === 2) { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(260); held++; const lit = await page.evaluate((pit) => mancala.stage.glow.filter((g) => g.goal.r + g.goal.g + g.goal.b > 0).length, s.pit); if (lit < 2) throw new Error("No preview while holding"); await page.mouse.up(); } else await page.touchscreen.tap(x, y);
+    if (moves % 5 === 2) { // holding a finger down only shows the move, the tap afterwards plays it
+      const cdp = await page.context().newCDPSession(page), finger = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints }), lights = () => page.evaluate(() => mancala.stage.glow.filter((g) => !g.pulse && g.goal.r + g.goal.g + g.goal.b > 0).length);
+      await finger("touchStart", [{ x, y }]); await page.waitForTimeout(450); held++; if (await lights() < 2) throw new Error("No preview while holding");
+      await finger("touchEnd", []); await page.waitForTimeout(250); if (await page.evaluate(() => String(mancala.game.state.board)) !== before) throw new Error("Releasing after the preview played the move"); if (await lights()) throw new Error("The preview stays after releasing");
+      if (held % 2) { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(400); await page.mouse.up(); } else await page.touchscreen.tap(x, y); // a mouse click plays, however long it takes
+    } else await page.touchscreen.tap(x, y);
     await page.waitForFunction((b) => String(mancala.game.state.board) !== b, before, { timeout: 5000 }).catch(async () => { throw new Error(`Tap on pit ${s.pit} at ${x},${y} after ${moves} moves did nothing: ${JSON.stringify(await page.evaluate(([x, y]) => ({ hit: mancala.stage.holeAt(x, y), element: document.elementFromPoint(x, y)?.outerHTML.slice(0, 80), input: !!mancala.view.input, turn: mancala.game.state.turn, board: mancala.game.state.board, screen: document.body.dataset.screen }), [x, y]))}`); }); moves++;
   }
 });

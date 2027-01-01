@@ -31,7 +31,7 @@ const RULES = [
   ["Noch ein Zug", "Landet dein letzter Stein in deiner Sammelmulde, bist du gleich noch einmal dran."],
   ["Schlagen", "Landet dein letzter Stein in einer leeren Mulde auf deiner Seite und liegen gegenüber Steine, wandern alle zusammen in deine Sammelmulde. Ist es gegenüber leer, passiert nichts."],
   ["Ende", "Sobald eine Seite leer ist, ist das Spiel vorbei. Die übrigen Steine bekommt, wem die Seite gehört."],
-  ["Bedienung", "Tippe auf eine Mulde, um sie zu spielen. Halte sie gedrückt, um zu sehen, wo der letzte Stein landet: Loslassen spielt, Wegziehen bricht ab. Die Vorschau gibt es nur, wenn sie im Menü eingeschaltet ist."],
+  ["Bedienung", "Tippe kurz auf eine Mulde, um sie zu spielen. Halte sie länger gedrückt, um nur zu sehen, wo der letzte Stein landet: Beim Loslassen wird dann nicht gespielt. Die Vorschau gibt es nur, wenn sie im Menü eingeschaltet ist."],
 ];
 export function showRules() { open("So wird gespielt", RULES.map(([t, text]) => h("section", {}, h("h3", {}, t), h("p", {}, text)))); }
 
