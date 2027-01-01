@@ -39,7 +39,7 @@ How the picture works:
 
 ## Test
 
-- `npm test`: rules and strength of the computer opponent
+- `npm test`: rules, strength of the computer opponent, piled stones come to rest
 - `node tools/play-test.cjs <computer|flat|turn> [level] [landscape]`: whole games with real taps in the browser (needs Playwright)
 - `node tools/layout-test.cjs`: small screens, pause, sound files
 - `node tools/screens.cjs <folder> [start|game|flat|turn|menu|end]... [landscape]`: pictures

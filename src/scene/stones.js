@@ -7,6 +7,8 @@ import { CAUSTIC_FRAGMENT, CAUSTIC_VERTEX, GLASS_FRAGMENT, GLASS_VERTEX } from "
 import { HOLE, SHAPE } from "./layout.js";
 
 export const MAX = 72;
+// A stone calms down between these ages (seconds since it was last disturbed) and then lies still
+const CALM_FROM = 0.3, CALM_TO = 1.05;
 const FLAT = 0.335, TALL = 0.225, GRAVITY = -26, STEP = 1 / 120;
 // How strongly red, green and blue are swallowed per unit of glass
 const TINTS = [
@@ -43,15 +45,15 @@ export class Stones {
     this.all = []; this.holes = HOLE.map(() => []); this.hand = []; this.awake.clear();
     for (let i = 0; i < total; i++) {
       const size = 0.94 + rnd() * 0.12, oval = 1 + (rnd() - 0.5) * 0.14;
-      this.all.push({ x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, ux: 0, uy: 1, uz: 0, tx: 0, ty: 1, tz: 0, yaw: rnd() * 6.3, a: FLAT * size, c: TALL * size, oval, hole: -1, flight: null, landed: true });
+      this.all.push({ x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, vx: 0, vy: 0, vz: 0, ux: 0, uy: 1, uz: 0, tx: 0, ty: 1, tz: 0, yaw: rnd() * 6.3, a: FLAT * size, c: TALL * size, oval, hole: -1, flight: null, landed: true, age: 0, loose: 1 });
       const t = TINTS[Math.floor(rnd() * TINTS.length)], s = 0.85 + rnd() * 0.3;
       this.tint.setXYZ(i, t[0] * s, t[1] * s, t[2] * s); this.seed.setX(i, rnd());
     }
     this.tint.needsUpdate = this.seed.needsUpdate = true;
     let n = 0;
     board.forEach((count, hole) => { for (let i = 0; i < count; i++) { const s = this.all[n++]; this.over(s, hole, 0.1 + i * 0.16); this.holes[hole].push(s); s.hole = hole; } });
-    for (let i = 0; i < 260; i++) for (let h = 0; h < 14; h++) if (this.holes[h].length) this.solve(h, STEP * 1.5);
-    for (const s of this.all) { s.ux = s.tx; s.uy = s.ty; s.uz = s.tz; s.vx = s.vy = s.vz = 0; }
+    for (let i = 0; i < 260; i++) { if (i < 120) for (const s of this.all) s.age = 0; for (let h = 0; h < 14; h++) if (this.holes[h].length) this.solve(h, STEP * 1.5); }
+    for (const s of this.all) { s.vx = s.vy = s.vz = 0; s.age = CALM_TO; }
     this.mesh.count = this.light.count = total; this.dirty = true;
   }
   over(s, hole, y) {
@@ -69,18 +71,19 @@ export class Stones {
     const reach = h.r * 0.45; s.x = Math.min(h.x + reach, Math.max(h.x - reach, s.x)); s.z = Math.min(h.z + reach + h.half, Math.max(h.z - reach - h.half, s.z));
     this.release(s, hole, -5);
   }
-  release(s, hole, speed = -2) { s.hole = hole; s.landed = false; s.flight = null; s.vx *= 0.1; s.vz *= 0.1; s.vy = speed; s.ux += (this.random() - 0.5) * 0.9; s.uz += (this.random() - 0.5) * 0.9; this.holes[hole].push(s); this.wake(hole); }
+  release(s, hole, speed = -2) { s.hole = hole; s.landed = false; s.age = 0; s.flight = null; s.vx *= 0.1; s.vz *= 0.1; s.vy = speed; s.ux += (this.random() - 0.5) * 0.9; s.uz += (this.random() - 0.5) * 0.9; this.holes[hole].push(s); this.wake(hole); }
   /** All stones of a hole fly in an arc into another one. Returns how long it takes. */
   fly(from, to, duration, gap) {
     const list = this.holes[from]; this.holes[from] = []; this.awake.delete(from); const h = HOLE[to];
     list.sort((a, b) => b.y - a.y).forEach((s, i) => { const a = this.random() * 6.3, r = h.r * 0.4 * this.random(); s.hole = -1; s.flight = { t: -i * gap, d: duration, x: s.x, y: s.y, z: s.z, ex: h.x + Math.cos(a) * r, ez: h.z + Math.sin(a) * r + (this.random() * 1.6 - 0.8) * h.half, to }; });
     return duration + gap * list.length;
   }
-  wake(hole) { this.awake.add(hole); this.still ||= []; this.still[hole] = 0; }
+  /** A new stone nudges the others, but those already lying only give way a little */
+  wake(hole) { this.awake.add(hole); for (const s of this.holes[hole]) s.age = Math.min(s.age, (CALM_FROM + CALM_TO) / 2); }
 
   solve(hole, dt) {
-    const list = this.holes[hole], h = HOLE[hole]; let fastest = 0;
-    for (const s of list) { s.vy += GRAVITY * dt; s.px = s.x; s.py = s.y; s.pz = s.z; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.touch = 0; s.nx = s.ny = s.nz = 0; }
+    const list = this.holes[hole], h = HOLE[hole];
+    for (const s of list) { s.loose = 1 - Math.min(1, Math.max(0, (s.age - CALM_FROM) / (CALM_TO - CALM_FROM))); s.vy += GRAVITY * dt * (0.1 + 0.9 * s.loose); s.px = s.x; s.py = s.y; s.pz = s.z; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.touch = 0; s.nx = s.ny = s.nz = 0; }
     for (let k = 0; k < 5; k++) {
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const p = list[i], q = list[j]; let dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z; const d2 = dx * dx + dy * dy + dz * dz, reach = p.a + q.a; if (d2 > reach * reach * 1.1) continue;
@@ -101,12 +104,11 @@ export class Stones {
       }
     }
     for (const s of list) {
-      const f = (s.touch ? 0.9 : 1) / dt; s.vx = (s.x - s.px) * f; s.vy = (s.y - s.py) * f; s.vz = (s.z - s.pz) * f;
+      const f = (s.touch ? 0.9 * s.loose : 1) / dt; if (s.touch) s.age += dt; s.vx = (s.x - s.px) * f; s.vy = (s.y - s.py) * f; s.vz = (s.z - s.pz) * f;
       const v = Math.hypot(s.vx, s.vy, s.vz), cap = 9; if (v > cap) { s.vx *= cap / v; s.vy *= cap / v; s.vz *= cap / v; }
-      if (s.touch) { const l = Math.hypot(s.nx, s.ny, s.nz); if (l > 0.1) { s.tx = s.nx / l; s.ty = s.ny / l; s.tz = s.nz / l; } }
-      this.turn(s, s.touch ? 9 : 2, dt); if (v > fastest) fastest = v;
+      if (s.touch) { const l = Math.hypot(s.nx, s.ny, s.nz); if (l > 0.1) { const k = 0.06; s.tx += (s.nx / l - s.tx) * k; s.ty += (s.ny / l - s.ty) * k; s.tz += (s.nz / l - s.tz) * k; } } // supports change from step to step, the lean must not
+      this.turn(s, s.touch ? 9 * s.loose : 2, dt);
     }
-    return fastest;
   }
   /** Leans a stone slowly towards the surface it lies on */
   turn(s, speed, dt) { const k = 1 - Math.exp(-speed * dt); s.ux += (s.tx - s.ux) * k; s.uy += (s.ty - s.uy) * k; s.uz += (s.tz - s.uz) * k; const l = Math.hypot(s.ux, s.uy, s.uz) || 1; s.ux /= l; s.uy /= l; s.uz /= l; }
@@ -117,7 +119,7 @@ export class Stones {
     this.rest += dt;
     while (this.rest >= STEP) {
       this.rest -= STEP;
-      for (const h of [...this.awake]) { const v = this.solve(h, STEP); this.still[h] = v < 0.16 ? this.still[h] + 1 : 0; if (this.still[h] > 45) { this.awake.delete(h); for (const s of this.holes[h]) s.vx = s.vy = s.vz = 0; } }
+      for (const h of [...this.awake]) { this.solve(h, STEP); if (this.holes[h].every((p) => p.age > CALM_TO)) { this.awake.delete(h); for (const p of this.holes[h]) p.vx = p.vy = p.vz = 0; } }
       for (const s of this.hand) {
         const k = 190, c = 24; // soft spring
         s.vx += ((s.gx - s.x) * k - s.vx * c) * STEP; s.vy += ((s.gy - s.y) * k - s.vy * c) * STEP; s.vz += ((s.gz - s.z) * k - s.vz * c) * STEP;
