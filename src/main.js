@@ -1,5 +1,6 @@
 // Connects stage, screens and game. Started by loader.js.
 import { Stage } from "./scene/stage.js";
+import { watchAwake } from "./awake.js";
 import { Game } from "./game.js";
 import { loadGame } from "./storage.js";
 import { blow, wake } from "./sound.js";
@@ -21,5 +22,5 @@ export async function run({ images, report, breathe }) {
   $("menu").onclick = () => showMenu({ two: game.two, leave: () => home(), restart: () => game.begin(), apply: () => game.apply() });
   new MutationObserver(() => { stage.paused = $("dialog").open && view.kind === "game"; }).observe($("dialog"), { attributes: true, attributeFilter: ["open"] });
   addEventListener("pointerdown", wake, { capture: true }); addEventListener("keydown", wake, { capture: true });
-  home(0); stage.frame(performance.now()); report(1); await breathe(); stage.start();
+  watchAwake(); home(0); stage.frame(performance.now()); report(1); await breathe(); stage.start();
 }
