@@ -3,6 +3,9 @@ const withBrowser = require("./browser.cjs");
 const saved = { mode: "two", level: "easy", names: ["Maximilian", "Anna"], state: { version: 1, stones: 4, first: 0, turn: 0, over: false, board: [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0] } };
 withBrowser(async (open) => {
   const page = await open({ settings: { mode: "two", names: ["Maximilian", "Anna"] }, game: saved }); let bad = 0;
+  // Untouched page: the picture must appear and move on its own
+  const grows = (from) => page.waitForFunction((t) => mancala.stage.time > t && mancala.stage.time, from, { timeout: 12000 }).then((h) => h.jsonValue(), () => null);
+  const t0 = await grows(0), t1 = t0 && await grows(t0), t2 = t1 && await grows(t1); console.log("idle picture", t2 ? "ok" : "BAD", t0, t1, t2); if (!t2) bad++;
   await page.evaluate(() => { const s = mancala.stage; s.fixed = true; s.speed = 6; s.lens.render = () => {}; s.stones.lightScene.visible = false; });
   for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [430, 932], [568, 320], [667, 375], [844, 390], [820, 1180], [1280, 720]]) {
     await page.setViewportSize({ width, height }); await page.waitForTimeout(150);

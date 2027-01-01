@@ -127,7 +127,7 @@ export class Stage {
   get busy() { return this.jobs.size > 0 || this.stones.moving || this.petals.some((p) => !p.still) || this.glow.some((g) => g.pulse && g.goal.r + g.goal.g > 0); }
   frame(now) {
     if (!this.pose) return;
-    const busy = this.busy, gone = this.last ? now - this.last : 16; if (!busy && gone < 30) return; // leaves in the wind need no 60 frames
+    const busy = this.busy, gone = this.last ? now - this.last : 34; if (!busy && gone < 30) return; // leaves in the wind need no 60 frames
     this.last = now; const dt = Math.min(gone / 1000, this.maxStep) * this.speed; this.time += dt; if (busy) this.measure(gone);
     const step = this.paused ? 0 : dt;
     for (const j of [...this.jobs]) { j.t += step; const t = Math.min(1, j.t / j.duration); j.step(t); if (t >= 1) { this.jobs.delete(j); j.resolve(); } }
