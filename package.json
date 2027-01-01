@@ -1,0 +1,8 @@
+{
+  "name": "mancala",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mancala (Kalaha) in a summer garden, 3D in the browser with WebGL2, no runtime dependencies",
+  "scripts": { "test": "node --test \"test/*.test.js\"" }
+}
