@@ -15,7 +15,8 @@ precision highp float;
 ${SHAPE_GLSL}
 ${LENS}
 uniform sampler2D tEnv, tGobo, tWalnut, tCarving, tCaustic;
-uniform float uTime;
+uniform vec2 uWind; // phase of the swaying, strength 0..1
+uniform vec3 uPetal; // where the shadow of the flying petal falls (x, z on the ground), strength
 uniform vec3 uGlow[14];
 const float PI = 3.14159265;
 const vec3 SUN_COLOR = vec3(1.0, 0.86, 0.66) * 3.5;
@@ -31,11 +32,14 @@ vec3 skylight(vec3 n) { return mix(garden(n, 7.5), garden(vec3(0.0, 1.0, 0.0), 8
 /** Sun through the apple tree: 0 in the shade of leaves, 1 in the sun. Two layers sway differently. */
 float leaves(vec3 p) {
   vec2 q = (p.xz - SUN.xz / SUN.y * p.y);
-  float wind = sin(uTime * 0.43) + 0.5 * sin(uTime * 0.97 + 1.3);
-  vec2 a = q * 0.037 + vec2(0.31, 0.62) + 0.0035 * vec2(wind, sin(uTime * 0.61));
-  vec2 b = mat2(0.8, 0.6, -0.6, 0.8) * q * 0.026 + vec2(0.1, 0.35) + 0.0045 * vec2(sin(uTime * 0.37 + 2.0), wind);
-  float s = textureLod(tGobo, a, 1.3).r, t = textureLod(tGobo, b, 2.2).r;
-  return smoothstep(0.22, 0.95, s) * mix(0.62, 1.0, smoothstep(0.25, 0.9, t));
+  float petal = 1.0 - uPetal.z * smoothstep(0.85, 0.15, length(q - uPetal.xy));
+  float t = uWind.x, gust = uWind.y, swing = 0.1 + 0.42 * gust, wind = sin(t * 0.9) + 0.5 * sin(t * 2.1 + 1.3);
+  vec2 lean = vec2(0.85, 0.4) * gust * 0.55; // a gust pushes the whole branch and makes single leaves flutter
+  q += gust * gust * 0.11 * vec2(sin(q.y * 1.7 + t * 5.3), sin(q.x * 1.5 - t * 4.7));
+  vec2 a = (q + lean + swing * vec2(wind, sin(t * 1.3))) * 0.037 + vec2(0.31, 0.62);
+  vec2 b = mat2(0.8, 0.6, -0.6, 0.8) * (q + 1.4 * lean + 1.6 * swing * vec2(sin(t * 0.8 + 2.0), wind)) * 0.026 + vec2(0.1, 0.35);
+  float s = textureLod(tGobo, a, 1.3).r, far = textureLod(tGobo, b, 2.2).r;
+  return petal * smoothstep(0.22, 0.95, s) * mix(0.62, 1.0, smoothstep(0.25, 0.9, far));
 }
 
 /** Nearest hole: centre line point (xy), radius, number */

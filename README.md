@@ -21,6 +21,7 @@ Serve the folder with any static web server, for example `python3 -m http.server
 | `src/rules/kalaha.js` | Rules, state is plain JSON | nothing |
 | `src/ai/` | Alpha-beta search in a web worker, three levels | `rules` |
 | `src/scene/layout.js` | Shape of the board, shared by geometry, physics and shaders | `rules` |
+| `src/scene/wind.js` | Gusts: when they come, how strong they are; moves leaf shadows, branch and petals | nothing |
 | `src/scene/glsl.js` | Shaders: garden light, wood, glass, light map of the stones | `layout` |
 | `src/scene/stones.js` | Physics and flight of the stones | `layout` |
 | `src/scene/lens.js` | Depth of field, glow, tones | nothing |
@@ -41,7 +42,7 @@ How the picture works:
 
 - `npm test`: rules, strength of the computer opponent, piled stones come to rest
 - `node tools/play-test.cjs <computer|flat|turn> [level] [landscape]`: whole games with real taps in the browser (needs Playwright)
-- `node tools/layout-test.cjs`: small screens, pause, sound files
+- `node tools/layout-test.cjs`: small screens, pause, petal in the wind, sound files
 - `node tools/screens.cjs <folder> [start|game|flat|turn|menu|end]... [landscape]`: pictures
 - `sh tools/preview.sh`: copies the game to the preview folder on the development server
 

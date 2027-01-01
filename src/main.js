@@ -2,7 +2,7 @@
 import { Stage } from "./scene/stage.js";
 import { Game } from "./game.js";
 import { loadGame } from "./storage.js";
-import { wake } from "./sound.js";
+import { blow, wake } from "./sound.js";
 import { showMenu } from "./ui/dialogs.js";
 import { $ } from "./ui/dom.js";
 import { showStart } from "./ui/start.js";
@@ -16,6 +16,7 @@ export async function run({ images, report, breathe }) {
   const game = new Game(stage, view); view.measure();
   function home(duration = 1.8) { game.leave(); stage.clearPetals(); stage.stones.set(SHOWCASE, 11); stage.lit = false; showStart({ begin: () => game.begin(), resume: () => { const g = loadGame(); g ? game.resume(g) : game.begin(); } }); view.show("start", {}, duration); }
   game.onLeave = home;
+  stage.wind.onGust = ({ power }) => { blow(power); if (power > 0.6 && Math.random() < 0.6) stage.wait(1.2).then(() => stage.blow()); };
   Object.assign(window, { mancala: { stage, view, game } }); // for the tools in tools/
   $("menu").onclick = () => showMenu({ two: game.two, leave: () => home(), restart: () => game.begin(), apply: () => game.apply() });
   new MutationObserver(() => { stage.paused = $("dialog").open && view.kind === "game"; }).observe($("dialog"), { attributes: true, attributeFilter: ["open"] });

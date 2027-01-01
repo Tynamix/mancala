@@ -2,7 +2,7 @@
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(value)); } catch { /* then not */ } };
 
-const DEFAULTS = { mode: "computer", level: "medium", stones: 4, names: ["", ""], seating: "flat", tempo: "normal", numbers: true, preview: true, sounds: true, garden: true };
+const DEFAULTS = { mode: "computer", level: "medium", stones: 4, names: ["", ""], seating: "flat", tempo: "normal", numbers: true, preview: true, sounds: true, garden: true, chime: true };
 export const settings = { ...DEFAULTS, ...read("mancala-settings") };
 export function change(values) { Object.assign(settings, values); write("mancala-settings", settings); }
 

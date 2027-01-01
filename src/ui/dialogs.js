@@ -19,7 +19,8 @@ export function showMenu(game) {
       toggle("Anzahl an den Mulden", settings.numbers, (numbers) => set({ numbers })),
       toggle("Vorschau des Zuges", settings.preview, (preview) => set({ preview })),
       toggle("Klänge", settings.sounds, (sounds) => set({ sounds })),
-      toggle("Vogelgezwitscher", settings.garden, (garden) => { set({ garden }); refresh(); })),
+      toggle("Gartengeräusche", settings.garden, (garden) => { set({ garden }); refresh(); }),
+      toggle("Windspiel", settings.chime, (chime) => set({ chime }))),
     h("div.buttons", {}, h("button.main", { type: "button", onclick: () => d.close() }, "Weiterspielen"), h("button", { type: "button", onclick: () => { d.close(); game.restart(); } }, "Neu beginnen"), h("button", { type: "button", onclick: () => { d.close(); game.leave(); } }, "Zum Start")),
     h("button.link", { type: "button", onclick: showRules }, "So wird gespielt"));
 }

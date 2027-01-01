@@ -2,9 +2,10 @@
 import { Color, CustomBlending, AddEquation, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MirroredRepeatWrapping, NoToneMapping, OneMinusSrcAlphaFactor, OneFactor, OrthographicCamera, PerspectiveCamera, Plane, PlaneGeometry, Raycaster, RepeatWrapping, SRGBColorSpace, Scene, ShaderMaterial, SrcAlphaFactor, Texture, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, ZeroFactor } from "../vendor/three.js";
 import { boardGeometry, carvingTexture, digitTexture, tableGeometry } from "./board.js";
 import { BACKDROP_FRAGMENT, BACKDROP_VERTEX, BOARD_FRAGMENT, CUTOUT_FRAGMENT, CUTOUT_VERTEX, NUMBER_FRAGMENT, NUMBER_VERTEX, TABLE_FRAGMENT, WORLD_VERTEX } from "./glsl.js";
-import { HOLE, SHAPE as S } from "./layout.js";
+import { HOLE, SHAPE as S, SUN } from "./layout.js";
 import { Lens } from "./lens.js";
 import { Stones } from "./stones.js";
+import { Wind } from "./wind.js";
 
 const V = (x, y, z) => new Vector3(x, y, z), RAD = Math.PI / 180;
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -19,7 +20,7 @@ export class Stage {
     const r = this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
     r.toneMapping = NoToneMapping; r.autoClear = false; r.setClearColor(0x000000, 1);
     this.lens = new Lens(r); this.scene = new Scene(); this.camera = new PerspectiveCamera(30, 1, 1, 160);
-    this.time = 0; this.maxStep = 0.05; this.speed = 1; this.quality = 1; this.slow = 0; this.samples = 0; this.jobs = new Set(); this.petals = [];
+    this.time = 0; this.maxStep = 0.05; this.speed = 1; this.quality = 1; this.slow = 0; this.samples = 0; this.jobs = new Set(); this.petals = []; this.wind = new Wind();
     this.view = { azimuth: 0, tilt: 70, fov: 34, rect: null, blur: 1 }; this.pose = null; this.last = 0; this.glow = HOLE.map(() => ({ now: new Color(0), goal: new Color(0), pulse: 0 }));
     addEventListener("resize", () => this.resize());
     document.addEventListener("visibilitychange", () => { this.last = 0; });
@@ -33,7 +34,7 @@ export class Stage {
     const float = this.lens.type === HalfFloatType;
     this.caustics = new WebGLRenderTarget(1536, 640, { type: float ? HalfFloatType : UnsignedByteType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     const env = texture("garden"); env.wrapS = RepeatWrapping; env.anisotropy = 1;
-    this.u = { tEnv: val(env), tGobo: val(texture("gobo", false, MirroredRepeatWrapping)), tWalnut: val(texture("walnut", true, MirroredRepeatWrapping)), tCarving: val(carvingTexture()), tCaustic: val(this.caustics.texture), uTime: val(0), uGlow: val(this.glow.map((g) => g.now)), uFocus: val(V(20, 1, 1)) };
+    this.u = { tEnv: val(env), tGobo: val(texture("gobo", false, MirroredRepeatWrapping)), tWalnut: val(texture("walnut", true, MirroredRepeatWrapping)), tCarving: val(carvingTexture()), tCaustic: val(this.caustics.texture), uWind: val(new Vector2()), uPetal: val(V(0, 0, 0)), uGlow: val(this.glow.map((g) => g.now)), uFocus: val(V(20, 1, 1)) };
     await breathe(); report(0.3);
     const material = (vertexShader, fragmentShader, extra = {}, more = {}) => new ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...this.u, ...extra }, ...more });
 
@@ -48,7 +49,7 @@ export class Stage {
     this.bouquet = new Mesh(unit, cutout(texture("bouquet"), 0.45)); this.bouquet.scale.set(7.6, 10.1, 1); this.bouquet.position.set(JAR.x, -S.thickness + 4.2, JAR.z); this.bouquet.renderOrder = 2;
     this.branch = new Mesh(unit, cutout(texture("branch"), 0)); this.branch.renderOrder = 2;
     const litter = texture("litter"), cells = [[0, 0.5], [0.5, 0.5], [0, 1], [0.5, 1]].map(([x, y]) => cutout(litter, 1, [x, y, 0.5, -0.5]));
-    this.petalStuff = { unit, material: cells[2], blossom: cells[3] };
+    this.petalStuff = { unit, material: cells[2], blossom: cells[3], blown: cutout(litter, 0.3, [0, 1, 0.5, -0.5]) };
     for (const [x, z, size, kind, turn] of LITTER) { const m = new Mesh(unit, cells[kind]); m.rotation.set(-Math.PI / 2, 0, turn); m.position.set(x, -S.thickness + 0.05, z); m.scale.setScalar(size * 2); m.renderOrder = 2; this.scene.add(m); }
     this.scene.add(this.bouquet, this.branch);
     await breathe(); report(0.5);
@@ -94,7 +95,7 @@ export class Stage {
     this.back.material.uniforms.uInverse.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     this.bouquet.rotation.y = b; const flat = Math.min(1, Math.max(0, (p.tilt - 30) / 25)); this.bouquet.visible = flat > 0.02; this.bouquet.scale.y = 10.1 * mix(0.5, 1, flat); this.bouquet.position.y = -S.thickness + this.bouquet.scale.y * 0.415; this.jar.value.z = flat;
     // The branch hangs between lens and table, in the upper left corner
-    const deep = p.dist * 0.45, h = 2 * deep * Math.tan(p.fov * RAD / 2), w = h * c.aspect, size = mix(0.5, 0.8, p.blur) * Math.min(w, h), wind = sway * (Math.sin(this.time * 0.8) * 0.014 + Math.sin(this.time * 1.9) * 0.006);
+    const deep = p.dist * 0.45, h = 2 * deep * Math.tan(p.fov * RAD / 2), w = h * c.aspect, size = mix(0.5, 0.8, p.blur) * Math.min(w, h), gust = this.wind.strength, phase = this.wind.phase, wind = sway * ((Math.sin(phase * 1.1) * 0.014 + Math.sin(phase * 2.6) * 0.006) * (0.7 + 2.6 * gust) + Math.sin(phase * 7.1) * 0.01 * gust * gust - 0.05 * gust);
     this.branch.position.set(-w / 2 + size * (0.5 - mix(0.34, 0.08, p.blur)) + p.ox / innerHeight * h, h / 2 - size * (0.5 - mix(0.34, 0.08, p.blur)) - p.oy / innerHeight * h, -deep).applyMatrix4(c.matrixWorld);
     this.branch.quaternion.copy(c.quaternion); this.branch.rotateZ(wind); this.branch.scale.set(size, size, 1);
   }
@@ -117,7 +118,13 @@ export class Stage {
     if (this.calm) return;
     for (let i = 0; i < 34; i++) { const m = new Mesh(this.petalStuff.unit, i % 5 ? this.petalStuff.material : this.petalStuff.blossom); m.scale.setScalar(i % 5 ? 0.9 + Math.random() * 0.5 : 1.5); m.renderOrder = 2; this.scene.add(m); this.petals.push({ m, x: (Math.random() - 0.5) * 24, z: (Math.random() - 0.5) * 12, y: 7 + Math.random() * 11, a: Math.random() * 6, s: 0.6 + Math.random() * 0.8 }); }
   }
-  clearPetals() { for (const p of this.petals) this.scene.remove(p.m); this.petals = []; }
+  /** A single petal that the wind carries across the table and away */
+  blow() {
+    if (this.calm || this.petals.some((p) => p.blown)) return; const p = this.pose, a = p.azimuth * RAD, reach = p.dist * Math.tan(p.fov * RAD / 2) * this.camera.aspect + 3.5, m = new Mesh(this.petalStuff.unit, this.petalStuff.blown); m.scale.setScalar(2.4); m.renderOrder = 2; this.scene.add(m);
+    // Always from left to right as seen by the camera
+    this.petals.push({ m, blown: true, t: 0, d: 4 + reach * 0.16 + Math.random() * 1.5, dx: Math.cos(a), dz: -Math.sin(a), off: (Math.random() - 0.5) * 9, a: Math.random() * 6, reach });
+  }
+  clearPetals() { this.u.uPetal.value.z = 0; for (const p of this.petals) this.scene.remove(p.m); this.petals = []; }
 
   /* ---------- time ---------- */
   /** Calls `step` with 0..1 in every frame; resolves at the end. Stands still while the page is hidden. */
@@ -140,8 +147,14 @@ export class Stage {
       m.set(c, n, 0, h.x, 0, 0, 1, 0.02, n, -c, 0, h.z, 0, 0, 0, 1); this.numbers.setMatrixAt(i, m); this.cells.setXYZW(i, l.value % 10, Math.floor(l.value / 10), l.bright, this.numbersOn);
     });
     this.numbers.instanceMatrix.needsUpdate = this.cells.needsUpdate = true; this.numbers.visible = this.numbersOn > 0.02;
-    for (const p of this.petals) { if (p.still) continue; p.y -= dt * 2.1 * p.s; p.x += Math.sin(this.time * 1.3 + p.a) * dt * 1.4; const floor = Math.abs(p.x) < S.halfX && Math.abs(p.z) < S.halfZ ? 0.05 : -S.thickness + 0.06; if (p.y < floor) { p.y = floor; p.still = true; p.m.rotation.set(-Math.PI / 2, 0, p.a); } else p.m.rotation.set(-1.2 + Math.sin(this.time * 2 + p.a) * 0.8, Math.sin(this.time * 1.7 + p.a * 2) * 0.8, p.a + this.time); p.m.position.set(p.x, p.y, p.z); }
-    this.u.uTime.value = this.calm ? 0 : this.time; this.place(); this.lens.render(this.scene, this.camera, this.time); this.onFrame?.();
+    for (const p of this.petals.filter((p) => p.blown)) {
+      p.t += dt; const u = p.t / p.d, along = (u * 2 - 1) * p.reach, aside = p.off + Math.sin(p.t * 1.1 + p.a) * 1.3; p.m.position.set(p.dx * along - p.dz * aside, 3.2 + Math.sin(p.t * 1.7 + p.a) * 0.8 + u * 1.5, p.dz * along + p.dx * aside);
+      p.m.rotation.set(-1.2 + Math.sin(p.t * 3.1 + p.a) * 0.9, Math.sin(p.t * 2.3 + p.a * 2) * 0.9, p.a + p.t * 2.2); 
+      const at = p.m.position, shine = Math.abs(V(0, 0, 1).applyEuler(p.m.rotation).dot(V(...SUN))); this.petalStuff.blown.uniforms.uLit.value = 0.22 + 0.33 * shine;
+      this.u.uPetal.value.set(at.x - SUN[0] / SUN[1] * at.y, at.z - SUN[2] / SUN[1] * at.y, u < 1 ? 0.3 + 0.3 * shine : 0); if (u >= 1) { this.scene.remove(p.m); this.petals.splice(this.petals.indexOf(p), 1); }
+    }
+    for (const p of this.petals) { if (p.still || p.blown) continue; p.y -= dt * 2.1 * p.s; p.x += Math.sin(this.time * 1.3 + p.a) * dt * 1.4; const floor = Math.abs(p.x) < S.halfX && Math.abs(p.z) < S.halfZ ? 0.05 : -S.thickness + 0.06; if (p.y < floor) { p.y = floor; p.still = true; p.m.rotation.set(-Math.PI / 2, 0, p.a); } else p.m.rotation.set(-1.2 + Math.sin(this.time * 2 + p.a) * 0.8, Math.sin(this.time * 1.7 + p.a * 2) * 0.8, p.a + this.time); p.m.position.set(p.x, p.y, p.z); }
+    this.wind.update(dt); if (!this.calm) this.u.uWind.value.set(this.wind.phase, this.wind.strength); this.place(); this.lens.render(this.scene, this.camera, this.time); this.onFrame?.();
   }
   /** Lowers the resolution step by step on devices that cannot keep up */
   measure(ms) {
